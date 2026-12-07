@@ -35,6 +35,9 @@ public sealed class InventoryApiSettings
     /// <summary>Upper bound for an upstream-supplied Retry-After value, in ms. A lying header cannot hang the client.</summary>
     public int MaxRetryAfterMs { get; }
 
+    /// <summary>Minimum interval between consecutive upstream requests, in ms. The upstream rate limit is 5 req / 10 s, so the default of 2000 ms keeps one fetch under budget.</summary>
+    public int MinRequestIntervalMs { get; }
+
     public InventoryApiSettings(
         string baseUrl,
         string apiKey,
@@ -43,7 +46,8 @@ public sealed class InventoryApiSettings
         int maxRetries = 3,
         int initialRetryDelayMs = 500,
         int maxRetryDelayMs = 5_000,
-        int maxRetryAfterMs = 30_000)
+        int maxRetryAfterMs = 30_000,
+        int minRequestIntervalMs = 2_000)
     {
         if (string.IsNullOrWhiteSpace(baseUrl) ||
             !Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) ||
@@ -70,5 +74,6 @@ public sealed class InventoryApiSettings
         InitialRetryDelayMs = initialDelay;
         MaxRetryDelayMs = Math.Max(maxRetryDelayMs, initialDelay);
         MaxRetryAfterMs = Math.Max(maxRetryAfterMs, 0);
+        MinRequestIntervalMs = Math.Max(minRequestIntervalMs, 0);
     }
 }

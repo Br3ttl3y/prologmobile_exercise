@@ -32,7 +32,7 @@ internal static class Resources
 
     internal static string EmptyPageWarning => Get("EmptyPageWarning");
 
-    internal static string ReportedTotalReachedWarning => Get("ReportedTotalReachedWarning");
+    internal static string UnkeyedDedupWarning => Get("UnkeyedDedupWarning");
 
     internal static string SafetyCapWarning => Get("SafetyCapWarning");
 

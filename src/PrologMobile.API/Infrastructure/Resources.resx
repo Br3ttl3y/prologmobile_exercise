@@ -30,8 +30,8 @@
   <data name="EmptyPageWarning" xml:space="preserve">
     <value>Page {0} returned no records; stopping.</value>
   </data>
-  <data name="ReportedTotalReachedWarning" xml:space="preserve">
-    <value>Reached the upstream-reported total of {0} unique records on page {1}; stopping.</value>
+  <data name="UnkeyedDedupWarning" xml:space="preserve">
+    <value>Upstream returned {0} extra copy(ies) of record(s) without a usable id across page boundaries; one copy per distinct record was kept.</value>
   </data>
   <data name="SafetyCapWarning" xml:space="preserve">
     <value>Stopped at MaxPages={0} safety cap after {1} full pages; results may be incomplete.</value>

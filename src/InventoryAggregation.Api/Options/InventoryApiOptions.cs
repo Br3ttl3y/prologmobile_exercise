@@ -33,6 +33,9 @@ public sealed class InventoryApiOptions
     /// <summary>Upper bound for an upstream-supplied Retry-After value, in ms. A lying header cannot hang the client.</summary>
     public int MaxRetryAfterMs { get; init; } = 30_000;
 
+    /// <summary>Minimum interval between consecutive upstream requests, in ms (the 5 req / 10 s budget).</summary>
+    public int MinRequestIntervalMs { get; init; } = 2_000;
+
     /// <summary>Per-request timeout in seconds. Bounds "hangs": an unresponsive upstream becomes a retryable failure instead of a stuck request.</summary>
     public int HttpTimeoutSeconds { get; init; } = 15;
 }

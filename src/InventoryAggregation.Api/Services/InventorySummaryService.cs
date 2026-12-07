@@ -1,5 +1,6 @@
 using InventoryAggregation.Api.Models;
 using PrologMobile.API;
+using PrologMobile.API.Models;
 
 namespace InventoryAggregation.Api.Services;
 
@@ -16,6 +17,12 @@ public sealed class InventorySummaryService : IInventorySummaryService
         CancellationToken cancellationToken = default)
     {
         var dataset = await client.FetchAllAsync(cancellationToken);
+        return BuildResponse(dataset, aggregator);
+    }
+
+    /// <summary>Aggregates an already-fetched dataset into the response (the endpoint fetches through a shared in-flight run).</summary>
+    public InventorySummaryResponse BuildResponse(InventoryDataset dataset, IInventoryAggregator aggregator)
+    {
         var summary = aggregator.Aggregate(dataset.Records);
 
         return new InventorySummaryResponse(

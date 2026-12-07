@@ -10,7 +10,7 @@
             "request": "launch",
             "preLaunchTask": "build",
             // If you have changed target frameworks, make sure to update the program path.
-            "program": "${workspaceFolder}/src/InventoryAggregation.Api/bin/Debug/net8.0/InventoryAggregation.Api.dll",
+            "program": "${workspaceFolder}/src/InventoryAggregation.Api/bin/Debug/net10.0/InventoryAggregation.Api.dll",
             "args": [],
             "cwd": "${workspaceFolder}/src/InventoryAggregation.Api",
             "stopAtEntry": false,

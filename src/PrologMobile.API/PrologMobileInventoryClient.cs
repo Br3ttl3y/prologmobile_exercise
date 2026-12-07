@@ -15,10 +15,11 @@ namespace PrologMobile.API;
 /// The fetch itself follows the method template in <see cref="InventoryApiClientBase"/>;
 /// this class supplies each concern for THIS upstream:
 ///   contract    — GET api/records?page=N&amp;pageSize=M with the x-api-key header
-///   resilience  — retry 429 / 5xx / transport failures (exponential backoff + jitter, honors Retry-After)
+///   resilience  — retry 429 / 5xx / transport failures (exponential backoff + jitter, honors Retry-After,
+///     proactive pacing keeps one fetch under the 5 req / 10 s budget)
 ///   adaptation  — <see cref="RequestAdapter"/>
 ///   consistency — de-duplication across overlapping page boundaries by id
-///   termination — short page / empty page / unique count reaching the upstream's claim
+///   termination — empty page / short page (their claimed total is cross-checked afterwards, never trusted to stop us)
 ///   trust       — MaxPages safety cap + completeness cross-check (their totals are never consumed blindly)
 /// </summary>
 public sealed class PrologMobileInventoryClient : InventoryApiClientBase
@@ -79,6 +80,10 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
                 forcedDelay = null;
             }
 
+            // Proactive pacing: keep consecutive requests at least MinRequestIntervalMs apart so one
+            // fetch stays under the upstream's 5 req / 10 s budget instead of leaning on 429s to teach us.
+            await PaceAsync(cancellationToken);
+
             HttpResponseMessage response;
             try
             {
@@ -118,8 +123,12 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
                         string.Format(CultureInfo.InvariantCulture, Resources.UpstreamReturnedStatus, status.ToString(), pageNumber),
                         (int)status);
 
-                    if (response.Headers.RetryAfter?.Delta is TimeSpan delta && delta > TimeSpan.Zero)
-                        forcedDelay = TimeSpan.FromMilliseconds(Math.Min(delta.TotalMilliseconds, Settings.MaxRetryAfterMs));
+                    // Both wire forms of Retry-After: a delta ("12") or an HTTP-date. A lying header
+                    // cannot hang the client: the wait is capped at MaxRetryAfterMs either way.
+                    var offered = response.Headers.RetryAfter?.Delta
+                        ?? (response.Headers.RetryAfter?.Date is { } date ? date - DateTimeOffset.UtcNow : null);
+                    if (offered is { } wait && wait > TimeSpan.Zero)
+                        forcedDelay = TimeSpan.FromMilliseconds(Math.Min(wait.TotalMilliseconds, Settings.MaxRetryAfterMs));
 
                     attempt++;
                     continue;
@@ -140,6 +149,31 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
     }
 
     // ------------------------------------------------------------------
+    // Resilience: proactive pacing (the 5 req / 10 s budget)
+    // ------------------------------------------------------------------
+
+    /// <summary>Monotonic time (ms) of the last request sent; null before the first one.</summary>
+    private long? _lastRequestSentAtMs;
+
+    /// <summary>
+    /// Waits until at least Settings.MinRequestIntervalMs has elapsed since the previous request, so
+    /// one fetch stays under the upstream's 5 req / 10 s budget. Uses Environment.TickCount64
+    /// (monotonic) rather than wall-clock time: NTP adjustments cannot make the wait negative or
+    /// infinite. Cancellation propagates — caller-gone is not an upstream failure.
+    /// </summary>
+    private async Task PaceAsync(CancellationToken cancellationToken)
+    {
+        if (_lastRequestSentAtMs is long lastSent && Settings.MinRequestIntervalMs > 0)
+        {
+            var elapsedMs = Environment.TickCount64 - lastSent;
+            if (elapsedMs < Settings.MinRequestIntervalMs)
+                await Task.Delay(Settings.MinRequestIntervalMs - (int)elapsedMs, cancellationToken);
+        }
+
+        _lastRequestSentAtMs = Environment.TickCount64;
+    }
+
+    // ------------------------------------------------------------------
     // Adaptation: wire format → SDK types
     // ------------------------------------------------------------------
 
@@ -151,9 +185,10 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
     // ------------------------------------------------------------------
 
     /// <summary>
-    /// Idempotent ingestion: page boundaries overlap, so ids repeat. Deterministic merge rule:
-    /// newest lastUpdated wins; a missing timestamp loses to a present one; both missing →
-    /// first-seen wins.
+    /// Idempotent ingestion: page boundaries overlap, so ids repeat. Deterministic merge rule for
+    /// keyed records: newest lastUpdated wins; a missing timestamp loses to a present one; both
+    /// missing → first-seen wins. Records without a usable id are de-duplicated by content instead
+    /// (see <see cref="InventoryDatasetBuilder.TryAddUnkeyed"/>).
     /// </summary>
     protected override void MergeRecords(InventoryDatasetBuilder state, RecordsPage page, int pageNumber)
     {
@@ -161,14 +196,14 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
         {
             if (record.Id <= 0)
             {
-                state.UnkeyedRecords.Add(record);
+                state.TryAddUnkeyed(record);
                 continue;
             }
 
             if (state.KeyedRecords.TryGetValue(record.Id, out var existing))
             {
                 state.NoteDuplicate(record.Id);
-                if (PreferNewer(record, existing))
+                if (InventoryDatasetBuilder.PreferNewer(record, existing))
                     state.KeyedRecords[record.Id] = record;
             }
             else
@@ -178,11 +213,6 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
         }
     }
 
-    /// <summary>A duplicate wins only if it has a timestamp and the existing record doesn't, or its timestamp is newer.</summary>
-    private static bool PreferNewer(InventoryRecord candidate, InventoryRecord existing)
-        => candidate.LastUpdated is not null &&
-           (existing.LastUpdated is null || candidate.LastUpdated > existing.LastUpdated);
-
     // ------------------------------------------------------------------
     // Termination: the stop conditions the upstream can influence
     // ------------------------------------------------------------------
@@ -190,8 +220,9 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
     /// <summary>
     /// The loop stops on the first of:
     ///   1. an empty page (also covers out-of-range pages) — edge net for exact-multiple totals
-    ///   2. our unique count reaching their reported total — cross-check, not blind trust
-    ///   3. a short page (fewer records than requested) — primary stop: this was the last page
+    ///   2. a short page (fewer records than requested) — primary stop: this was the last page
+    /// Their claimed total never stops the loop — it is cross-checked afterwards, because an
+    /// under-reporting upstream would otherwise silently truncate the fetch.
     /// </summary>
     protected override bool HasMorePages(InventoryDatasetBuilder state, RecordsPage currentPage, int pageNumber)
     {
@@ -202,14 +233,7 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
             return false;
         }
 
-        // Stop 2: cross-check — our own unique count reached their reported total.
-        if (state.ReportedTotalRecords is int claimed && state.UniqueCount >= claimed)
-        {
-            state.Warnings.Add(string.Format(CultureInfo.InvariantCulture, Resources.ReportedTotalReachedWarning, claimed, pageNumber));
-            return false;
-        }
-
-        // Stop 3: short page — fewer records than requested, so this was the last page.
+        // Stop 2: short page — fewer records than requested, so this was the last page.
         return currentPage.Records.Count >= Settings.PageSize;
     }
 
@@ -219,8 +243,8 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
 
     /// <summary>
     /// Post-loop verification: a safety-cap notice when no other stop condition fired, a
-    /// completeness check of their claim against our own count (never consumed blindly), and
-    /// the duplicate report.
+    /// completeness check of their claim against our own count (never consumed blindly), the
+    /// duplicate report, and the id-less de-duplication report.
     /// </summary>
     protected override void VerifyCompleteness(InventoryDatasetBuilder state, bool reachedSafetyCap)
     {
@@ -238,6 +262,9 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
 
             state.Warnings.Add(string.Format(CultureInfo.InvariantCulture, Resources.DuplicateIdsWarning, state.DuplicateIds.Count, sample));
         }
+
+        if (state.UnkeyedDuplicateCount > 0)
+            state.Warnings.Add(string.Format(CultureInfo.InvariantCulture, Resources.UnkeyedDedupWarning, state.UnkeyedDuplicateCount));
     }
 
     // ------------------------------------------------------------------
@@ -251,16 +278,17 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
     /// </summary>
     private TimeSpan ComputeBackoff(int retryIndex)
     {
-        var baseDelay = Settings.InitialRetryDelayMs * (1 << Math.Min(retryIndex, MaxBackoffDoublings));
-        var capped = Math.Min(baseDelay, Settings.MaxRetryDelayMs);
+        // Computed in long: even a pathological InitialRetryDelayMs cannot overflow the doubling.
+        var baseDelay = (long)Settings.InitialRetryDelayMs << Math.Min(retryIndex, MaxBackoffDoublings);
+        var capped = (int)Math.Min(baseDelay, (long)Settings.MaxRetryDelayMs);
         // capped ≥ 1 is guaranteed by InventoryApiSettings validation, so the Next range is always valid.
         var jitter = Random.Shared.Next(0, capped / JitterDivisor + 1);
-        return TimeSpan.FromMilliseconds(capped + jitter);
+        return TimeSpan.FromMilliseconds(capped + (long)jitter);
     }
 
     /// <summary>
     /// Upper bound on doublings: 2^6 × InitialRetryDelayMs already reaches MaxRetryDelayMs for any
-    /// sane settings — and capping the shift keeps the intermediate product from overflowing int.
+    /// sane settings. The product is computed in long, so even an uncapped setting cannot overflow.
     /// </summary>
     private const int MaxBackoffDoublings = 6;
 

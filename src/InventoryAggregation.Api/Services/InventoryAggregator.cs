@@ -38,15 +38,15 @@ public sealed class InventoryAggregator : IInventoryAggregator
         var totalValue = records.Aggregate(0m, (sum, r) => sum + r.Price * r.Quantity);
 
         // Deterministic "most recent": latest lastUpdated wins; exact ties broken by highest id.
-        // The display label follows the most recently updated record's raw category string,
-        // so readers see the upstream casing of the freshest data point in that group.
+        // The display label follows the most recently updated record's category — trimmed of the
+        // padding the upstream is inconsistent about, with a fallback when it sent none at all.
         var mostRecent = records
             .OrderByDescending(r => r.LastUpdated ?? DateTimeOffset.MinValue)
             .ThenByDescending(r => r.Id)
             .First();
 
         return new CategorySummary(
-            Category: mostRecent.Category,
+            Category: DisplayLabel(mostRecent.Category),
             TotalInventoryValue: totalValue,
             AvailableRecordCount: records.Count,
             MostRecentlyUpdated: new RecordReference(mostRecent.Id, mostRecent.Name, mostRecent.LastUpdated),
@@ -56,6 +56,16 @@ public sealed class InventoryAggregator : IInventoryAggregator
                 .Select(r => new ItemDto(r.Id, r.Name, r.Price, r.Quantity, r.LastUpdated))
                 .ToList());
     }
+
+    /// <summary>Fallback label when upstream sent no category at all (a JSON null slips past the non-nullable property).</summary>
+    private const string UncategorizedLabel = "Uncategorized";
+
+    /// <summary>
+    /// Display label for a category: trimmed of the padding the upstream is inconsistent about, with
+    /// a fallback for records that arrive with no category at all. Grouping still uses the normalized
+    /// key — this only fixes what the reader sees, never how records are grouped.
+    /// </summary>
+    private static string DisplayLabel(string raw) => string.IsNullOrWhiteSpace(raw) ? UncategorizedLabel : raw.Trim();
 
     /// <summary>
     /// Canonical grouping key: trimmed, internal whitespace collapsed, lower-cased.

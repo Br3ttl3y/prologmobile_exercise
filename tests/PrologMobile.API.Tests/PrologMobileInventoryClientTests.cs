@@ -23,10 +23,15 @@ public class PrologMobileInventoryClientTests
             maxPages: maxPages,
             maxRetries: maxRetries,
             initialRetryDelayMs: 1,
-            maxRetryDelayMs: 2);
+            maxRetryDelayMs: 2,
+            minRequestIntervalMs: 0); // tests run in milliseconds, not the production 2 s pacing
 
     private static PrologMobileInventoryClient Client(ScriptedHttpHandler handler, InventoryApiSettings? settings = null)
-        => new(new HttpClient(handler), settings ?? Settings());
+        => Client(new HttpClient(handler), settings);
+
+    /// <summary>Accepts a preconfigured HttpClient (the timeout test needs to set the per-request timeout).</summary>
+    private static PrologMobileInventoryClient Client(HttpClient http, InventoryApiSettings? settings = null)
+        => new(http, settings ?? Settings());
 
     private static InventoryRecord Rec(long id, int quantity = 1, decimal price = 10m, DateTimeOffset? updated = null) =>
         new() { Id = id, Name = $"Item {id}", Category = "Electronics", Price = price, Quantity = quantity, LastUpdated = updated ?? BaseTime };
@@ -80,18 +85,20 @@ public class PrologMobileInventoryClientTests
     }
 
     [Fact]
-    public async Task ReachingTheReportedTotalStopsTheLoop()
+    public async Task UnderreportedTotalNoLongerStopsTheFetch()
     {
-        // A full page whose envelope claims the total equals what we just collected: cross-check stop.
+        // A full page whose envelope claims the total equals what we just collected. The claim is a
+        // cross-check only — it can no longer stop the loop, so the next (short) page is still fetched.
         var handler = new ScriptedHttpHandler(
-            ScriptedHttpHandler.Page(Page(totalRecords: 25, records: Enumerable.Range(1, 25).Select(i => Rec(i)).ToArray()))
+            ScriptedHttpHandler.Page(Page(totalRecords: 3, records: Enumerable.Range(1, 3).Select(i => Rec(i)).ToArray())), // full page; claims "only 3 total"
+            ScriptedHttpHandler.Page(Page(null, Rec(4), Rec(5)))   // would be dropped if the claim stopped us
         );
 
-        var dataset = await Client(handler).FetchAllAsync();
+        var dataset = await Client(handler, Settings(pageSize: 3)).FetchAllAsync();
 
-        Assert.Equal(1, dataset.PagesFetched);
-        Assert.Single(handler.RequestUris); // cross-check stop fired after exactly one request
-        Assert.Contains(dataset.Warnings, w => w == string.Format(Resources.ReportedTotalReachedWarning, 25, 1));
+        Assert.Equal(2, dataset.PagesFetched);           // fetched past the claimed total
+        Assert.Equal(5, dataset.Records.Count);          // nothing was dropped
+        Assert.Contains(dataset.Warnings, w => w == string.Format(Resources.CompletenessCheckWarning, 5, 3)); // mismatch reported afterwards
     }
 
     [Fact]
@@ -280,7 +287,118 @@ public class PrologMobileInventoryClientTests
         Assert.Throws<InventoryApiSettingsException>(() => new InventoryApiSettings("https://upstream.test", "test-key", pageSize: 0));
     }
 
-    private static InventoryApiSettings WithEmptyKey(InventoryApiSettings s) => new(
-        s.BaseUrl, string.Empty, s.PageSize, s.MaxPages, s.MaxRetries,
-        s.InitialRetryDelayMs, s.MaxRetryDelayMs, s.MaxRetryAfterMs);
+    // -------------------------------------------------------------------------
+    // Resilience: Retry-After date form, backoff fallback, proactive pacing, timeouts
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public async Task RateLimitHonorsTheDateFormOfRetryAfter_CappedAtMaxRetryAfterMs()
+    {
+        var handler = new ScriptedHttpHandler(
+            ScriptedHttpHandler.RateLimitAfterDate(DateTimeOffset.UtcNow.AddSeconds(60)), // asks for a 60 s wait...
+            ScriptedHttpHandler.Page(Page(null, Rec(1)))
+        );
+
+        // ...but the cap is 500 ms: a lying header cannot hang the client.
+        var settings = new InventoryApiSettings("https://upstream.test", "test-key", maxRetries: 3,
+            initialRetryDelayMs: 1, maxRetryDelayMs: 2, maxRetryAfterMs: 500, minRequestIntervalMs: 0);
+
+        var started = Environment.TickCount64;
+        await Client(new HttpClient(handler), settings).FetchAllAsync();
+        var elapsedMs = Environment.TickCount64 - started;
+
+        Assert.InRange(elapsedMs, 200L, 10_000L); // waited ~500 ms (the cap) — not 60 s
+    }
+
+    [Fact]
+    public async Task RateLimitWithoutRetryAfterFallsBackToBackoff()
+    {
+        var handler = new ScriptedHttpHandler(
+            ScriptedHttpHandler.Status(HttpStatusCode.TooManyRequests), // 429 with no Retry-After header
+            ScriptedHttpHandler.Page(Page(null, Rec(1)))
+        );
+
+        var dataset = await Client(handler).FetchAllAsync(); // Settings() has 1 ms backoff — milliseconds, not minutes
+
+        Assert.Single(dataset.Records);
+        Assert.Equal(2, handler.RequestUris.Count); // retried via the exponential-backoff path
+    }
+
+    [Fact]
+    public async Task RequestsArePacedAtTheConfiguredInterval()
+    {
+        // Proactive pacing: with a 300 ms minimum interval, the second request cannot leave before ~300 ms.
+        var settings = new InventoryApiSettings("https://upstream.test", "test-key", pageSize: 2, minRequestIntervalMs: 300);
+        var handler = new ScriptedHttpHandler(
+            ScriptedHttpHandler.Page(Page(null, Rec(1), Rec(2))), // full page (pageSize 2) → fetch continues
+            ScriptedHttpHandler.Page(Page(null, Rec(3)))          // short page → stops the loop
+        );
+
+        var started = Environment.TickCount64;
+        await Client(new HttpClient(handler), settings).FetchAllAsync();
+        var elapsedMs = Environment.TickCount64 - started;
+
+        Assert.True(elapsedMs >= 200, $"Expected ~300 ms of pacing before the second request, got {elapsedMs} ms.");
+    }
+
+    [Fact]
+    public async Task TimeoutsAreRetriedThenSurfaceAsAnInventoryApiException()
+    {
+        // The upstream never answers within the per-request timeout: every attempt times out, and after
+        // MaxRetries retries the failure surfaces as a typed exception (GET is idempotent — retrying was safe).
+        var handler = new ScriptedHttpHandler(
+            ScriptedHttpHandler.DelayedPage(TimeSpan.FromMilliseconds(600), Page(null, Rec(1))),
+            ScriptedHttpHandler.DelayedPage(TimeSpan.FromMilliseconds(600), Page(null, Rec(1))),
+            ScriptedHttpHandler.DelayedPage(TimeSpan.FromMilliseconds(600), Page(null, Rec(1))),
+            ScriptedHttpHandler.DelayedPage(TimeSpan.FromMilliseconds(600), Page(null, Rec(1)))
+        );
+
+        var http = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(300) };
+        var ex = await Assert.ThrowsAsync<InventoryApiException>(() => Client(http).FetchAllAsync());
+
+        Assert.Null(ex.StatusCode); // timeout — no HTTP status involved
+        Assert.Equal(4, handler.RequestUris.Count); // initial attempt + 3 retries
+    }
+
+    // -------------------------------------------------------------------------
+    // De-duplication of id-less (unkeyed) records across overlapping pages
+    // -------------------------------------------------------------------------
+
+    private static InventoryRecord Unkeyed() => new()
+    {
+        Name = "Mystery Item", Category = "Electronics", Price = 5m, Quantity = 2, LastUpdated = BaseTime
+    };
+
+    [Fact]
+    public async Task UnkeyedRecordsAreDeDuplicatedByContentAcrossOverlappingPages()
+    {
+        // The same id-less record (distinct instances, identical content) sits at the edge of two overlapping pages:
+        // it must be counted once.
+        var handler = new ScriptedHttpHandler(
+            ScriptedHttpHandler.Page(Page(null, Unkeyed(), Rec(1), Rec(2))), // full page (pageSize 3) → continue
+            ScriptedHttpHandler.Page(Page(null, Unkeyed(), Rec(3)))          // overlapping edge: the same record again
+        );
+
+        var dataset = await Client(handler, Settings(pageSize: 3)).FetchAllAsync();
+
+        Assert.Equal(4, dataset.Records.Count);   // unkeyed + ids 1, 2, 3 — one copy of the id-less record
+        Assert.Equal(5, dataset.RawFetchedCount); // raw: 3 + 2, duplicate included
+        Assert.Contains(dataset.Warnings, w => w == string.Format(Resources.UnkeyedDedupWarning, 1));
+    }
+
+    [Fact]
+    public async Task UnkeyedRecordsWithDifferentContentAreAllKept()
+    {
+        // Two id-less records that differ in content are NOT duplicates — both must survive.
+        var copyA = new InventoryRecord { Name = "Mystery Item A", Category = "Electronics", Price = 5m, Quantity = 1, LastUpdated = BaseTime };
+        var copyB = new InventoryRecord { Name = "Mystery Item B", Category = "Electronics", Price = 9m, Quantity = 3, LastUpdated = BaseTime };
+
+        var handler = new ScriptedHttpHandler(
+            ScriptedHttpHandler.Page(Page(null, copyA, copyB)) // short page → stops the loop
+        );
+
+        var dataset = await Client(handler).FetchAllAsync();
+
+        Assert.Equal(2, dataset.Records.Count);
+    }
 }

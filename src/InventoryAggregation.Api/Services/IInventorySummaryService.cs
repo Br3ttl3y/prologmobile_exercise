@@ -1,5 +1,6 @@
 using InventoryAggregation.Api.Models;
 using PrologMobile.API;
+using PrologMobile.API.Models;
 
 namespace InventoryAggregation.Api.Services;
 
@@ -10,4 +11,7 @@ public interface IInventorySummaryService
         IInventoryApiClient client,
         IInventoryAggregator aggregator,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Aggregates an already-fetched dataset into the response (the endpoint fetches through a shared in-flight run).</summary>
+    InventorySummaryResponse BuildResponse(InventoryDataset dataset, IInventoryAggregator aggregator);
 }
