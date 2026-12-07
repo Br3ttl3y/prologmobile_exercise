@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>PrologMobile.API</RootNamespace>
+    <Description>Client SDK for the PrologMobile Inventory API: strongly typed models, pagination, rate limiting and de-duplication behind one contract.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Tests assert on exact resource strings; let them format with the same templates. -->
+    <InternalsVisibleTo Include="PrologMobile.API.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c56193aea40</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c56193aea40</value>
+  </resheader>
+  <data name="SettingsBaseUrlInvalid" xml:space="preserve">
+    <value>BaseUrl must be an absolute http(s) URI.</value>
+  </data>
+  <data name="SettingsApiKeyRequired" xml:space="preserve">
+    <value>ApiKey must be set (environment variable InventoryApi__ApiKey).</value>
+  </data>
+  <data name="SettingsPageSizeOutOfRange" xml:space="preserve">
+    <value>PageSize must be between 1 and 25 (upstream limit).</value>
+  </data>
+  <data name="SettingsMaxPagesOutOfRange" xml:space="preserve">
+    <value>MaxPages must be at least 1.</value>
+  </data>
+  <data name="SettingsMaxRetriesOutOfRange" xml:space="preserve">
+    <value>MaxRetries must be between 0 and 10.</value>
+  </data>
+  <data name="EmptyPageWarning" xml:space="preserve">
+    <value>Page {0} returned no records; stopping.</value>
+  </data>
+  <data name="ReportedTotalReachedWarning" xml:space="preserve">
+    <value>Reached the upstream-reported total of {0} unique records on page {1}; stopping.</value>
+  </data>
+  <data name="SafetyCapWarning" xml:space="preserve">
+    <value>Stopped at MaxPages={0} safety cap after {1} full pages; results may be incomplete.</value>
+  </data>
+  <data name="CompletenessCheckWarning" xml:space="preserve">
+    <value>Completeness check: collected {0} unique records but upstream reported {1}; counts differ.</value>
+  </data>
+  <data name="DuplicateIdsWarning" xml:space="preserve">
+    <value>Upstream returned {0} duplicate id(s) across page boundaries ({1}); kept the most recent lastUpdated for each.</value>
+  </data>
+  <data name="RequestTimedOut" xml:space="preserve">
+    <value>Request for page {0} timed out.</value>
+  </data>
+  <data name="UpstreamReturnedStatus" xml:space="preserve">
+    <value>Upstream returned {0} for page {1}.</value>
+  </data>
+  <data name="RetriesExhausted" xml:space="preserve">
+    <value>Upstream did not deliver page {0} after {1} attempt(s). Last failure: {2}</value>
+  </data>
+  <data name="BodyDeserializedToNull" xml:space="preserve">
+    <value>Response body deserialized to null.</value>
+  </data>
+  <data name="MalformedJsonBody" xml:space="preserve">
+    <value>Upstream returned 200 OK for page {0} but the body was not valid JSON: {1}</value>
+  </data>
+</root>

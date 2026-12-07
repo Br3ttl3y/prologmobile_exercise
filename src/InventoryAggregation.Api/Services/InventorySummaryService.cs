@@ -1,0 +1,29 @@
+using InventoryAggregation.Api.Models;
+using PrologMobile.API;
+
+namespace InventoryAggregation.Api.Services;
+
+/// <summary>
+/// Composes the fetch (client) and aggregation steps behind a single call for the endpoint.
+/// Stateless by design: both collaborators are per-call inputs — they travel with the request
+/// instead of living on the instance, so nothing is shared and nothing can leak between calls.
+/// </summary>
+public sealed class InventorySummaryService : IInventorySummaryService
+{
+    public async Task<InventorySummaryResponse> GetSummaryAsync(
+        IInventoryApiClient client,
+        IInventoryAggregator aggregator,
+        CancellationToken cancellationToken = default)
+    {
+        var dataset = await client.FetchAllAsync(cancellationToken);
+        var summary = aggregator.Aggregate(dataset.Records);
+
+        return new InventorySummaryResponse(
+            GeneratedAt: DateTimeOffset.UtcNow,
+            RecordsFetchedRaw: dataset.RawFetchedCount,
+            UniqueRecords: dataset.Records.Count,
+            UpstreamReportedTotal: dataset.ReportedTotalRecords,
+            Warnings: dataset.Warnings,
+            Categories: summary.Categories);
+    }
+}
