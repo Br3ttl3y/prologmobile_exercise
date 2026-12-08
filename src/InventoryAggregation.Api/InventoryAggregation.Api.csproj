@@ -6,6 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- Missing XML docs on the public surface are build warnings, not style opinions. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Local-only secrets live in dotnet user secrets (machine-local, never committed).
+         See README "Running locally": dotnet user-secrets set InventoryApi__ApiKey *** -->
+    <UserSecretsId>3b5b0870-64ca-4254-8169-84f458eb266b</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

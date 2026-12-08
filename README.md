@@ -26,10 +26,27 @@ dotnet test  InventoryAggregation.sln
 ## Configuring the API key
 
 The app reads its configuration from the `InventoryApi` section — via `appsettings.json`,
-environment variables (prefix `InventoryApi__`), or any other config provider. The key is
-required; set it as an environment variable and never commit a real one.
+environment variables (prefix `InventoryApi__`), user secrets, or any other config provider. The
+key is required; set it locally and never commit a real one.
 
 ### Running locally
+
+**User secrets (recommended — works from Visual Studio F5, VS Code F5, and `dotnet run`):**
+
+```bash
+dotnet user-secrets set "InventoryApi:ApiKey" "<your key>" --project src/InventoryAggregation.Api
+```
+
+The id is committed in the project file (`UserSecretsId`); the values live per-machine under
+`%USERPROFILE%` and are never committed. The app loads them only in the Development environment,
+so they can never leak into a production build. Note the colon-form key: it must sit under the
+`InventoryApi` section for options binding to see it (JSON config keys are used verbatim).
+
+Verify with:
+
+```bash
+dotnet user-secrets list --project src/InventoryAggregation.Api
+```
 
 **From the command line** (PowerShell):
 

@@ -1,6 +1,7 @@
 using InventoryAggregation.Api.Options;
 using InventoryAggregation.Api.Services;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Configuration.UserSecrets;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PrologMobile.API;
@@ -9,6 +10,13 @@ using PrologMobile.API.Exceptions;
 using PrologMobile.API.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Local-development secrets: `dotnet user-secrets set InventoryApi__ApiKey *** (see README).
+// The id comes from the project's UserSecretsId (csproj), so no real key ever needs to be
+// committed. Development-only by convention — production is expected to supply environment
+// variables, which win over this source anyway.
+if (builder.Environment.IsDevelopment())
+    builder.Configuration.AddUserSecrets<Program>();
 
 // ---------------------------------------------------------------------------
 // Composition root — the only place in the system that names concrete types.
@@ -22,7 +30,7 @@ var missing = new List<string>();
 if (string.IsNullOrWhiteSpace(config["BaseUrl"]))
     missing.Add("InventoryApi__BaseUrl");
 if (string.IsNullOrWhiteSpace(config["ApiKey"]))
-    missing.Add("InventoryApi__ApiKey (set it as an environment variable — never commit the key itself)");
+    missing.Add("InventoryApi__ApiKey (set it as an environment variable or user secret — see README; never commit the key itself)");
 // A timeout that cannot bound a request is as bad as none at all; one above 5 minutes would tie up
 // callers far longer than any retry policy would.
 if (int.TryParse(config["HttpTimeoutSeconds"], out var timeoutSeconds) && timeoutSeconds is < 1 or > 300)
