@@ -27,7 +27,24 @@ dotnet test  InventoryAggregation.sln
 
 The app reads its configuration from the `InventoryApi` section — via `appsettings.json`,
 environment variables (prefix `InventoryApi__`), or any other config provider. The key is
-required; set it as an environment variable and never commit a real one:
+required; set it as an environment variable and never commit a real one.
+
+### Running locally
+
+**From the command line** (PowerShell):
+
+```powershell
+$env:InventoryApi__ApiKey = "<your key>"
+dotnet run --project src/InventoryAggregation.Api
+```
+
+**With VS Code (F5):** create a `.env` file at the repo root (already gitignored) and press F5 —
+the launch config loads it via `envFile`:
+
+```
+InventoryApi__BaseUrl=https://stg.prologmobile.com
+InventoryApi__ApiKey=<your key>
+```
 
 | Key | Default | Meaning |
 |---|---|---|

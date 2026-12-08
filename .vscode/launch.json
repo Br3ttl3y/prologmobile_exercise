@@ -22,6 +22,8 @@
             "env": {
                 "ASPNETCORE_ENVIRONMENT": "Development"
             },
+            // Local-only key lives in the gitignored .env at the repo root (see README).
+            "envFile": "${workspaceFolder}/.env",
             "sourceFileMap": {
                 "/Views": "${workspaceFolder}/Views"
             }
