@@ -20,9 +20,13 @@ namespace PrologMobile.API;
 /// </summary>
 public abstract class InventoryApiClientBase : IInventoryApiClient
 {
+    /// <summary>The HTTP transport used to reach upstream. Host-owned (e.g. via AddHttpClient) so timeouts and handlers are configured at the composition root.</summary>
     protected HttpClient Http { get; }
+
+    /// <summary>Validated configuration for this client instance.</summary>
     protected InventoryApiSettings Settings { get; }
 
+    /// <summary>Initializes the template with its transport and validated settings. Protected: this class is an extension base, not instantiated directly.</summary>
     protected InventoryApiClientBase(HttpClient http, InventoryApiSettings settings)
     {
         Http = http;

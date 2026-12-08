@@ -38,6 +38,7 @@ public sealed class InventoryApiSettings
     /// <summary>Minimum interval between consecutive upstream requests, in ms. The upstream rate limit is 5 req / 10 s, so the default of 2000 ms keeps one fetch under budget.</summary>
     public int MinRequestIntervalMs { get; }
 
+    /// <summary>Validates and stores the client configuration; an invalid value throws <see cref="InventoryApiSettingsException"/> at construction, so an unusable object cannot exist.</summary>
     public InventoryApiSettings(
         string baseUrl,
         string apiKey,

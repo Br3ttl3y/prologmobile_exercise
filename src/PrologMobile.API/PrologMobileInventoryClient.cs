@@ -26,6 +26,7 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
 {
     private readonly Uri _baseUri;
 
+    /// <summary>Creates the client. <paramref name="http"/> is host-owned (per-request timeout configured at the composition root); <paramref name="settings"/> must already be validated.</summary>
     public PrologMobileInventoryClient(HttpClient http, InventoryApiSettings settings)
         : base(http, settings)
     {
@@ -37,6 +38,7 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
     // Contract: how the upstream is addressed
     // ------------------------------------------------------------------
 
+    /// <inheritdoc />
     protected override Func<HttpRequestMessage> CreatePageRequest(int pageNumber)
     {
         var url = new Uri(_baseUri, $"api/records?page={pageNumber}&pageSize={Settings.PageSize}");
@@ -177,6 +179,7 @@ public sealed class PrologMobileInventoryClient : InventoryApiClientBase
     // Adaptation: wire format → SDK types
     // ------------------------------------------------------------------
 
+    /// <inheritdoc />
     protected override RecordsPage ParsePage(string rawBody, int pageNumber)
         => RequestAdapter.Parse(rawBody, pageNumber);
 

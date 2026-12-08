@@ -11,6 +11,7 @@ namespace InventoryAggregation.Api.Services;
 /// </summary>
 public sealed class InventorySummaryService : IInventorySummaryService
 {
+    /// <summary>Fetches the full dataset through <paramref name="client"/> and aggregates it with <paramref name="aggregator"/> — the self-contained path. The endpoint normally uses <see cref="BuildResponse"/> so concurrent callers share one in-flight fetch.</summary>
     public async Task<InventorySummaryResponse> GetSummaryAsync(
         IInventoryApiClient client,
         IInventoryAggregator aggregator,

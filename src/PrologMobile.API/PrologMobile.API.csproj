@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Missing XML docs on the public surface are build warnings, not style opinions. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <RootNamespace>PrologMobile.API</RootNamespace>
     <Description>Client SDK for the PrologMobile Inventory API: strongly typed models, pagination, rate limiting and de-duplication behind one contract.</Description>
   </PropertyGroup>

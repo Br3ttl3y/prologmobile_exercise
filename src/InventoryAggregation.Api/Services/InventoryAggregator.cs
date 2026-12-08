@@ -4,8 +4,10 @@ using PrologMobile.API.Models;
 
 namespace InventoryAggregation.Api.Services;
 
+/// <summary>The reference <see cref="IInventoryAggregator"/>: normalization of the upstream's irregular category labels and per-category value aggregation.</summary>
 public sealed class InventoryAggregator : IInventoryAggregator
 {
+    /// <inheritdoc />
     public InventorySummary Aggregate(IEnumerable<InventoryRecord> records)
     {
         var groups = new Dictionary<string, List<InventoryRecord>>(StringComparer.Ordinal);

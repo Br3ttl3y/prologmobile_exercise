@@ -10,5 +10,6 @@ namespace InventoryAggregation.Api.Services;
 /// </summary>
 public interface IInventoryAggregator
 {
+    /// <summary>Groups records by normalized category and computes per-category totals. Zero-quantity records contribute nothing.</summary>
     InventorySummary Aggregate(IEnumerable<InventoryRecord> records);
 }

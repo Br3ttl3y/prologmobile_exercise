@@ -144,4 +144,5 @@ app.MapOpenApi();
 app.Run();
 
 // Marker type so integration tests can use WebApplicationFactory<Program>.
+/// <summary>Marker type so integration tests can construct the host via <c>WebApplicationFactory&lt;Program&gt;</c>; the real entry point is the top-level statements above.</summary>
 public partial class Program { }

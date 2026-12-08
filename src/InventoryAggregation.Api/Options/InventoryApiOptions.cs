@@ -7,6 +7,7 @@ namespace InventoryAggregation.Api.Options;
 /// </summary>
 public sealed class InventoryApiOptions
 {
+    /// <summary>Name of the configuration section this options object binds from.</summary>
     public const string SectionName = "InventoryApi";
 
     /// <summary>Base address of the upstream API (trailing slash OK).</summary>

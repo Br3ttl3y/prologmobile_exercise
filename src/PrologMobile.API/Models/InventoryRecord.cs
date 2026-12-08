@@ -9,9 +9,11 @@ namespace PrologMobile.API.Models;
 /// </summary>
 public sealed record InventoryRecord
 {
+    /// <summary>Upstream record id. Zero or negative means the upstream omitted a usable one; such records are de-duplicated by content instead.</summary>
     [JsonPropertyName("id")]
     public long Id { get; init; }
 
+    /// <summary>Product name as reported upstream (untrusted input).</summary>
     [JsonPropertyName("name")]
     public string Name { get; init; } = string.Empty;
 
@@ -19,9 +21,11 @@ public sealed record InventoryRecord
     [JsonPropertyName("category")]
     public string Category { get; init; } = string.Empty;
 
+    /// <summary>Unit price as reported upstream (untrusted input).</summary>
     [JsonPropertyName("price")]
     public decimal Price { get; init; }
 
+    /// <summary>On-hand quantity as reported upstream. Zero or negative means not available stock.</summary>
     [JsonPropertyName("quantity")]
     public int Quantity { get; init; }
 

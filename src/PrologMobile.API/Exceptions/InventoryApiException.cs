@@ -7,6 +7,7 @@ namespace PrologMobile.API.Exceptions;
 /// </summary>
 public sealed class InventoryApiException : Exception
 {
+    /// <summary>Creates the exception for a failed upstream fetch. <paramref name="message"/> is caller-safe; <paramref name="statusCode"/> and <paramref name="detail"/> carry upstream context for logging.</summary>
     public InventoryApiException(string message, int? statusCode = null, string? detail = null, Exception? inner = null)
         : base(message, inner)
     {
